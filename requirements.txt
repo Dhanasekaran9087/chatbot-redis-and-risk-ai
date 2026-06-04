@@ -1,0 +1,90 @@
+# Core Framework
+langgraph>=0.0.20
+llama-index>=0.10.0
+langchain>=0.1.0
+langchain-core>=0.1.0
+langchain-community>=0.0.13
+
+# API and Web
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+websockets>=12.0
+graphene>=3.3
+strawberry-graphql>=0.215.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# Monitoring and Observability
+opentelemetry-api>=1.20.0
+opentelemetry-sdk>=1.20.0
+opentelemetry-instrumentation-fastapi>=0.41b0
+opentelemetry-exporter-prometheus>=0.41b0
+prometheus-client>=0.19.0
+
+# Storage and Databases
+redis>=5.0.0
+sqlalchemy>=2.0.0
+asyncpg>=0.29.0
+psycopg2-binary>=2.9.9
+neo4j>=5.14.0
+motor>=3.3.0  # Async MongoDB
+
+# Vector Stores
+chromadb>=0.4.18
+qdrant-client>=1.7.0
+pinecone-client>=3.0.0
+weaviate-client>=3.25.0
+
+# Security
+python-jose[cryptography]>=3.3.0
+cryptography>=41.0.0
+hvac>=2.0.0  # HashiCorp Vault
+python-multipart>=0.0.6
+passlib[bcrypt]>=1.7.4
+
+# Utilities
+python-dotenv>=1.0.0
+structlog>=23.2.0
+tenacity>=8.2.3
+aiohttp>=3.9.0
+httpx>=0.25.0
+click>=8.1.7
+rich>=13.7.0
+pyyaml>=6.0.1
+
+# Graph and Network
+networkx>=3.2.1
+matplotlib>=3.8.0
+
+# Testing
+pytest>=7.4.3
+pytest-asyncio>=0.21.1
+pytest-cov>=4.1.0
+pytest-timeout>=2.2.0
+faker>=20.1.0
+hypothesis>=6.92.0
+
+# Development
+black>=23.12.0
+ruff>=0.1.7
+mypy>=1.7.0
+pre-commit>=3.5.0
+
+# Document Processing
+PyPDF2>=3.0.0
+python-docx>=1.1.0
+
+# SQLite Support
+# pysqlite3-binary>=0.5.2
+
+# risk ai service
+pandas
+numpy
+openai
+# python-dotenv
+sentence-transformers
+scikit-learn
+torch
+# fastapi
+# uvicorn[standard]
+
