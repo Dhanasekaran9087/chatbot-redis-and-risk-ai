@@ -35,8 +35,10 @@ class LLMResult(BaseModel):
 
 
 class RiskAssessmentResponse(BaseModel):
-    severity: str
+    risk_title: str
     category: str
+    risk_description: str
+    severity: str
     exposure: str
     controls: str
     occurred: str

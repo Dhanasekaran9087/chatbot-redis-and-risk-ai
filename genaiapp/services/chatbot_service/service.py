@@ -18,7 +18,7 @@ from typing import Optional, Dict, Any, List,Tuple
 from fastapi import UploadFile, HTTPException
 from openai import AsyncOpenAI
 
-from genaiapp.config import settings
+from genaiapp.core.config import settings
 from genaiapp.database.models import DocumentUpdateLog
 from genaiapp.utils.logger import get_logger
 logger = get_logger(__name__)
@@ -598,7 +598,7 @@ class RAGService:
             raise HTTPException(503, "RAG pipeline not initialized")
         
         logger.info(f"Ingesting text with metadata: {metadata}")
-        return await self.pipeline.ingeest_text(text, metadata=metadata)
+        return await self.pipeline.ingest_text(text, metadata=metadata)
     
     async def query(self, question: str, where: Dict[str, Any], llm_callback):
         """Query RAG pipeline"""

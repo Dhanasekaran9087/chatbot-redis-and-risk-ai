@@ -3,7 +3,7 @@ Pydantic Models for Request/Response
 """
 
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel,Field
 
 
 class ChatRequest(BaseModel):
@@ -64,5 +64,3 @@ class ReplaceFileRequest(BaseModel):
     userRole: str
     orgId: str
     userId: str
-
-

@@ -9,7 +9,7 @@ Works for any document type uploaded by any user in the future.
 import json
 from typing import List, Optional
 from openai import AsyncOpenAI
-from genaiapp.config import settings
+from genaiapp.core.config import settings
 
 
 

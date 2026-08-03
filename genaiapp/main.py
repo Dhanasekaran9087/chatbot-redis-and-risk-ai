@@ -8,8 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from genaiapp.database.db import init_db
 
 from genaiapp.api import router
-from genaiapp.config import settings
-from genaiapp.service import rag_service,redis_backend_service,postgres_backend_service
+from genaiapp.core.config import settings
+from genaiapp.services.chatbot_service.service import rag_service,redis_backend_service,postgres_backend_service
 from genaiapp.utils.logger import get_logger
 logger = get_logger(__name__)
 

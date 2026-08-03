@@ -12,8 +12,8 @@ from fastapi import UploadFile, HTTPException
 from genaiapp.database.models import DocumentUpload, Company
 from sqlalchemy import select
 
-from genaiapp.models import ChatRequest, ChatResponse, UploadResponse, HealthResponse, DeleteFileRequest,UploadRequest,ReplaceFileRequest
-from genaiapp.service import (
+from genaiapp.models.chatbot_models.models import ChatRequest, ChatResponse, UploadResponse, HealthResponse, DeleteFileRequest,UploadRequest,ReplaceFileRequest
+from genaiapp.services.chatbot_service.service import (
     file_processor,
     rag_service,
     llm_service,
@@ -27,12 +27,12 @@ import os
 from agentic.memory.storage import redis_helpers
 import secrets
 from genaiapp.utils.logger import get_logger
-
+from genaiapp.services.chatbot_service.sourcejudge import grounding_checker
 logger = get_logger(__name__)
+
 # =============================================================================
 # HELPER FUNCTION - Get Relevant Memory
 # =============================================================================
-
 async def get_relevant_memory(session_id: str, query: str, limit: int = 10) -> str:
     """
     Get relevant memory using redis_helpers.search_relevant_context
@@ -109,7 +109,6 @@ class UploadController:
                 request.documentName
             )
             logger.info(f"Text extracted, length: {len(text)} characters")
-            print("gfhjhj",text)
 
             # pages = await file_processor.extract_text_from_file(file)
             if not text or all(not page["text"].strip() for page in text):
@@ -120,8 +119,6 @@ class UploadController:
             # Ingest into RAG
             # chunk_ids = []
             for page in text:
-                print("Page text:", page["text"])  # Print first 200 chars of each page
-                print("Page metadata:", page["page"])
                 chunk_ids = await rag_service.ingest_text(
                     page['text'], 
                     metadata={
@@ -145,12 +142,12 @@ class UploadController:
                 status="completed",
                 updated_at=datetime.utcnow(),
             )
-            
             db.add(upload_record)
             await db.commit()
             #  Insert Log (ADD)
             await document_log_service.insert_document_log(db, request, action="ADD", old_doc=None, new_doc=upload_record)
             await db.commit()
+            logger.info(f"Saving upload record to database: {upload_record}")
             # for page in pages:
             #     ids = await rag_service.ingest_text(
             #         page["text"],
@@ -214,7 +211,7 @@ class UploadController:
             db.add(error_record)
             await db.commit()
             
-            logger.error(f"Upload failed for documentId={request.documentId}: {e}", exc_info=True)
+            logger.error(f"Upload failed for documentId={request.documentId} orgId={request.orgId}: {e}", exc_info=True)
             raise HTTPException(500, str(e))
             
         finally:
@@ -255,7 +252,8 @@ class ChatController:
                     request.sessionId,
                     limit=50
                 )
-                logger.debug(f"Redis history fetched: {len(chat_history)} messages")
+                logger.info(f"Redis history fetched: {len(chat_history)} messages")
+                logger.info("Chat history from Redis:", len(chat_history))
                 print("Chat history from Redis:", chat_history)
 
             #  If Redis is empty, fallback to PostgreSQL (SOURCE OF TRUTH)
@@ -280,6 +278,7 @@ class ChatController:
 
             logger.debug(f"Final chat history used: {len(chat_history)} messages")
             logger.debug(f"Chat history: {chat_history}")
+            print("Final chat history used:", chat_history)
             # LAst CMD
             # Query RAG pipeline with history-aware callback
                # 2) Search relevant memory (semantic-like keyword search)
@@ -315,6 +314,26 @@ class ChatController:
             sources = ChatController._extract_sources(result)
             logger.debug(f"Sources extracted: {sources}")
             #LAst CMD
+
+            #Newly added grounding agent call
+                # 5. AGENTIC GROUNDING CHECK
+            #    Ask the LLM agent: "Did the reply actually use the docs?"
+            #    Only show sources if the agent says YES.
+            # ----------------------------------------------------------
+            is_grounded = await grounding_checker.should_show_sources(
+                question=request.message,
+                assistant_reply=result.answer,
+                context_chunks=sources,     # list of {source, content, ...}
+                chat_history=chat_history   # ✅ ADD THIS
+            )
+            print(f"Grounding decision54:",is_grounded)
+            # Sources shown to user only when grounded
+            sources_for_response = sources if is_grounded else []
+
+            logger.info(
+                f"Grounding agent decision: {'SHOW' if is_grounded else 'HIDE'} sources "
+                f"for question='{request.message[:60]}'"
+            )
             # Save to Redis AFTER generating response
             await redis_backend_service.save_message(
                 request.sessionId, 
@@ -358,7 +377,8 @@ class ChatController:
             
             return ChatResponse(
                 reply=result.answer,
-                sources=sources,
+                # sources=sources, old code
+                sources=sources_for_response,  # Only include sources if grounded
                 intent="query",
                 confidence=0.9,
                 timestamp=datetime.now().isoformat(),
@@ -379,7 +399,7 @@ class ChatController:
             scores = result.context.scores
             
             # Pair chunk + score correctly
-            for chunk, score in list(zip(chunks, scores))[:2]:
+            for chunk, score in list(zip(chunks, scores))[:8]:
                 metadata = getattr(chunk, "metadata", {}) or {}
                 source_name = metadata.get("source", "Unknown")
                 page_number = metadata.get("page", "N/A")
@@ -477,7 +497,6 @@ class SessionController:
             "redis_deleted": redis_count,        #LAst CMD
             "postgres_deleted": postgres_count  #LAst CMD
         }
-
 
 # =============================================================================
 # DELETE FILE SERVICE

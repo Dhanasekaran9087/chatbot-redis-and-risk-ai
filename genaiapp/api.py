@@ -6,11 +6,11 @@ All endpoints - just routing, no business logic
 from fastapi import APIRouter, File, UploadFile, Form,Depends
 from huggingface_hub import delete_file
 from sqlalchemy.ext.asyncio import AsyncSession
-from genaiapp.auth import verify_secret_key
-from genaiapp.authJwt import verify_and_decode_jwt
+from genaiapp.core.auth import verify_secret_key
+from genaiapp.core.auth_jwt import verify_and_decode_jwt
 from genaiapp.database.db import get_db
 from genaiapp.database.models import Company
-from genaiapp.models import (
+from genaiapp.models.chatbot_models.models import (
     ChatRequest,
     ChatResponse,
     UploadRequest,
@@ -19,7 +19,7 @@ from genaiapp.models import (
     DeleteFileRequest,
     ReplaceFileRequest
 )
-from genaiapp.controller import (
+from genaiapp.controllers.chatbot_controller.controller import (
     upload_controller,
     chat_controller,
     health_controller,
@@ -34,17 +34,14 @@ from fastapi.responses import JSONResponse
 import os
 import shutil
 from typing import List
-
-
-
-from .riskModels import (
+from genaiapp.models.risk_models.riskModels import (
     RiskAssessmentRequest,
     RiskAssessmentResponse,
     IncidentResult,
     LLMRationale,
     HealthCheckResponse,)
 
-from .riskService import (
+from genaiapp.services.risk_form_service.riskService import (
     search_incidents,
     map_severity,
     autofill_with_llm,
@@ -52,10 +49,17 @@ from .riskService import (
     check_service_health,
     format_field_with_label,
     get_severity_label,
-    get_category_from_incidents,
     SEVERITY_LABELS,
 )
 # Risk end
+#Ai-suggested-Risk
+from typing import Dict, Any, List, Optional
+import pandas as pd
+
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+CSV_PATH = os.path.join(SCRIPT_DIR, "output.csv")
+#Ai-suggested-Risk
 logger = get_logger(__name__)
 
 router = APIRouter()
@@ -217,7 +221,7 @@ async def assess_risk(request: RiskAssessmentRequest,accessToken: dict = Depends
 
         # Call LLM for autofill
         print("\n🤖 Calling GPT-4.1-mini to analyze incidents…")
-        llm_result = autofill_with_llm(incidents)
+        llm_result = autofill_with_llm(request.query,incidents)
         print(f"LLM Result: {llm_result}\n")
         
         # Calculate risk score
@@ -225,13 +229,15 @@ async def assess_risk(request: RiskAssessmentRequest,accessToken: dict = Depends
         # Category add new code
 
         # Get category from incidents
-        category = get_category_from_incidents(incidents)
+        # category = get_category_from_incidents(incidents)
         # Category add new code
 
         # Format each field with its label description
         return RiskAssessmentResponse(
+            risk_title=llm_result["risk_title"],
+            category=llm_result["category"],
+            risk_description=llm_result["risk_description"],
             severity=get_severity_label(severity),
-            category=category, # Category add new code
             exposure=format_field_with_label('exposure', llm_result["exposure"]),
             controls=format_field_with_label('controls', llm_result["controls"]),
             occurred=format_field_with_label('occurred', llm_result["occurred"]),
@@ -243,63 +249,6 @@ async def assess_risk(request: RiskAssessmentRequest,accessToken: dict = Depends
     except Exception as e:
         print(f"\n❌ Error during assessment: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Assessment failed: {str(e)}")
-
-
-# ==========================================================
-# FILE UPLOAD ENDPOINT
-# ==========================================================
-
-@router.post("/api/upload-embeddings")
-async def upload_embeddings(file: UploadFile = File(...)):
-    """
-    Upload embedding file (.npy).
-    Replace the existing narrative_embeddings.npy file.
-    """
-    try:
-        if not file.filename.endswith(".npy"):
-            raise HTTPException(status_code=400, detail="File must be a .npy file")
-
-        # Save uploaded file
-        file_path = "narrative_embeddings.npy"
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-
-        return JSONResponse(
-            status_code=200,
-            content={"message": f"File {file.filename} uploaded successfully"}
-        )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
-
-
-@router.post("/api/upload-csv")
-async def upload_csv(file: UploadFile = File(...)):
-    """
-    Upload CSV file.
-    Replace the existing output.csv file.
-    """
-    try:
-        if not file.filename.endswith(".csv"):
-            raise HTTPException(status_code=400, detail="File must be a .csv file")
-
-        # Save uploaded file
-        file_path = "output.csv"
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-
-        return JSONResponse(
-            status_code=200,
-            content={"message": f"File {file.filename} uploaded successfully"}
-        )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Upload failed: {str(e)}")
-
 
 # ==========================================================
 # ROOT ENDPOINT
@@ -321,5 +270,3 @@ async def root():
             "GET /redoc": "ReDoc documentation",
         }
     }
-
-

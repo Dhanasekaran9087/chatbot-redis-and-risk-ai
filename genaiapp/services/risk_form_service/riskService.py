@@ -74,45 +74,29 @@ RISK_BANDS = [
 
 # Use absolute paths relative to the script's location
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-CSV_PATH = os.path.join(SCRIPT_DIR, "output.csv")
-EMBEDDINGS_PATH = os.path.join(SCRIPT_DIR, "Fulldata_Narra_Class_embeddings.npy")
+GENAIAPP_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
+CSV_PATH = os.path.join(GENAIAPP_ROOT, "output.csv")
+EMBEDDINGS_PATH = os.path.join(GENAIAPP_ROOT, "Fulldata_Narra_Class_embeddings.npy")
 TOP_K = 5
-# Category add new code
+
 
 # ==========================================================
 # CATEGORY MAPPING
 # ==========================================================
-
-CATEGORY_MAPPING = {
-    'MACHINERY': 'Equipment & Machinery',
-    'OTHER': 'Other',
-    'STEPPING OR KNEELING ON OBJECT': 'Personal Safety',
-    'HANDLING OF MATERIALS': 'Personal Safety',
-    'DISORDERS (REPEATED TRAUMA)': 'Personal Safety',
-    'HANDTOOLS (NONPOWERED)': 'Equipment & Machinery',
-    'SLIP OR FALL OF PERSON': 'Personal Safety',
-    'HOISTING': 'Equipment & Machinery',
-    'POWERED HAULAGE': 'Transport & Haulage',
-    'FIRE': 'Fire & Explosion',
-    'FALL OF ROOF OR BACK': 'Geotechnical',
-    'EXPLODING VESSELS UNDER PRESSURE': 'Fire & Explosion',
-    'DISORDERS (PHYSICAL AGENTS)': 'Personal Safety',
-    'ENTRAPMENT': 'Confined Space',
-    'FALLING/SLIDING/ROLLING MATERIALS': 'Geotechnical',
-    'DUST DISEASE OF LUNGS': 'Ventilation & Air Quality',
-    'STRIKING OR BUMPING': 'Personal Safety',
-    'ELECTRICAL': 'Electrical',
-    'IGNITION OR EXPLOSION OF GAS OR DUST': 'Fire & Explosion',
-    'FALL OF FACE/RIB/PILLAR/SIDE/HIGHWALL': 'Geotechnical',
-    'INUNDATION': 'Geotechnical',
-    'OCCUPATIONAL SKIN DISEASES': 'Chemical & Hazmat',
-    'EXPLOSIVES AND BREAKING AGENTS': 'Fire & Explosion',
-    'NONPOWERED HAULAGE': 'Transport & Haulage',
-    'RESPIRATORY CONDITIONS (TOXIC AGENTS)': 'Chemical & Hazmat',
-    'ALL OTHER OCCUPATIONAL ILLNESSES': 'Personal Safety',
-    'IMPOUNDMENT': 'Environmental',
-    'POISONING (TOXIC MATERIALS)': 'Chemical & Hazmat'
-}
+VALID_CATEGORIES = [
+    "Personal Safety",
+    "Equipment & Machinery",
+    "Geotechnical",
+    "Ventilation & Air Quality",
+    "Fire & Explosion",
+    "Electrical",
+    "Chemical & Hazmat",
+    "Environmental",
+    "Transport & Haulage",
+    "Confined Space",
+    "Emergency Preparedness",
+    "Security",
+]
 # Category add new code
 
 
@@ -175,32 +159,7 @@ def map_severity(degree_injury: str) -> int:
         if k in key or key in k:
             return v
     return 5
-# Category add new code
 
-
-# ==========================================================
-# GET CATEGORY FROM INCIDENTS
-# ==========================================================
-
-def get_category_from_incidents(incidents_df: pd.DataFrame) -> str:
-    """
-    Determine the primary risk category from incidents.
-    Uses highest-weighted category based on incident similarity scores.
-    """
-    category_scores = {}
-    
-    for _, row in incidents_df.iterrows():
-        cls = str(row["CLASSIFICATION"]).strip()
-        category = CATEGORY_MAPPING.get(cls, "Other")
-        score = row.get("_score", 1.0)
-        category_scores[category] = category_scores.get(category, 0) + score
-    
-    if category_scores:
-        best_category = max(category_scores, key=category_scores.get)
-        return best_category
-    return "Other"
-
-# Category add new code
 
 # ==========================================================
 # FORMAT LABELS WITH DESCRIPTIONS
@@ -241,7 +200,7 @@ def format_field_with_label(field_name: str, value: str) -> str:
 # LLM AUTOFILL
 # ==========================================================
 
-def autofill_with_llm(incidents_df: pd.DataFrame) -> dict:
+def autofill_with_llm(query: str, incidents_df: pd.DataFrame) -> dict:
     """Call GPT-4.1-mini to autofill risk assessment fields."""
     api_key = os.getenv("OPENAI_API_KEY")
     client = OpenAI(api_key=api_key)
@@ -260,43 +219,64 @@ def autofill_with_llm(incidents_df: pd.DataFrame) -> dict:
             f"INJURY_SOURCE=\"{row['INJURY_SOURCE']}\", "
             f"NARRATIVE=\"{row['NARRATIVE']}\"\n"
         )
-
+    categories_list = "\n".join(f'   - "{c}"' for c in VALID_CATEGORIES)
     prompt = f"""You are a mining safety expert. Based on these {len(incidents_df)} historical accident records, fill a risk assessment form by returning ONLY a valid JSON object (no markdown, no extra text).
+USER QUERY: "{query}"
 
+Based on this user query AND the {len(incidents_df)} historical accident records below, fill a risk assessment form by returning ONLY a valid JSON object (no markdown, no extra text)
 ACCIDENT RECORDS:
 {incident_summary}
 
 INSTRUCTIONS FOR EACH FIELD:
 
-1. "exposure": Based on the ACTIVITY type and SUBUNIT, how often would a worker typically be exposed to this hazard?
+1. "risk_title": A concise, specific title (max 10 words) describing the primary risk identified, grounded in the USER QUERY first and the incidents second. Example: "Caught-in Hazard During Conveyor Belt Maintenance".
+
+2. "category": Choose exactly ONE category that best fits the USER QUERY and incidents from this list:
+{categories_list}
+
+3. "risk_description": A 2-3 sentence narrative summary that primarily reflects the USER QUERY, supported by what happened in the incident NARRATIVE fields.
+   - Describe WHAT actually occurred (common events, actions, failure points) relevant to the user's described hazard.
+   - Mention the typical worker activity, how the harm came about, and the body parts or outcomes involved.
+   - Do NOT use generic hazard language — ground this in the actual events described in the USER QUERY and narratives.
+   - Example: "Workers were struck by moving conveyor belts or caught in pinch points during routine maintenance tasks while the equipment was still energised. In several incidents, workers reached into moving parts without lockout procedures in place, resulting in crush injuries to hands and fingers. One incident resulted in amputation."
+
+4. "severity": Determine the single most appropriate severity score by considering BOTH the outcome described in the USER QUERY and the DEGREE_INJURY values across matched incidents — but the USER QUERY's described outcome takes priority when it implies a clearly different severity than the matched incidents (the matched incidents are similar hazards, not necessarily identical outcomes).
+   - "100" = Fatality / Catastrophic — Death or multiple fatalities. The highest possible consequence and benchmark for all other levels.
+   - "70"  = Permanent Disability — Permanent total or partial disability; life-altering but non-fatal (e.g. loss of limb, permanent impairment, blindness/loss of eyesight).
+   - "40"  = Serious Injury / Lost-Time Injury — Significant injury requiring days away from work and recovery, but without permanent life-altering effects (e.g. hospitalisation, fractures, serious trauma).
+   - "15"  = Restricted Work Injury — Injury requiring medical treatment or work restrictions; worker can still perform some duties (e.g. light duties, occupational illness, treatment beyond first aid).
+   - "5"   = Minor Injury — First aid only or minimal treatment; no lost time, no restrictions (e.g. minor cuts, bruises, near-misses, accident only).
+   If the USER QUERY explicitly or implicitly describes a permanent/life-altering outcome (e.g. blindness, loss of limb, amputation, paralysis), assign "70" or higher even if the matched incidents skew lower. If incidents are mixed, lean toward the more severe end.
+
+5. "exposure": Based on the USER QUERY's described activity (and ACTIVITY/SUBUNIT fields as supporting context), how often would a worker typically be exposed to this hazard?
    - "10" = Continuous (more than 6 hours/day, every shift)
    - "6"  = Frequent (2-6 hours/day, or 10+ exposures/shift)
    - "3"  = Occasional (once per shift, or several times/week)
    - "2"  = Infrequent (once per week, or a few times/month)
    - "1"  = Rare (once per month or less)
 
-2. "controls": Based on the ACTIVITY, CLASSIFICATION, and INJURY_SOURCE, what level of controls would typically be in place for this type of work?
+
+6. "controls": Based on the ACTIVITY, CLASSIFICATION, and INJURY_SOURCE, what level of controls would typically be in place for this type of work?
    - "4"  = No controls in place
    - "3"  = Administrative only (signs, procedures, training)
    - "1"  = Engineering controls (guards, barriers, interlocks)
    - "0"  = Multiple layers (engineering + admin + PPE)
    - "-1" = Hazard eliminated or substituted
 
-3. "occurred": Based on MINE_ID patterns across the matched incidents — are these incidents from the same mine or different mines?
+7. "occurred": Based on MINE_ID patterns across the matched incidents — are these incidents from the same mine or different mines?
    - "3" = Yes, at this site (incidents share the same MINE_ID)
    - "2" = Yes, in the industry (incidents from different MINE_IDs, same type of accident)
    - "1" = Near-misses recorded but no actual incidents
    - "0" = No known incidents or near-misses
 
-4. "react": Based on ACCIDENT_TYPE and CLASSIFICATION, how much warning does a worker typically get before harm occurs?
+8. "react": Based on the USER QUERY and ACCIDENT_TYPE/CLASSIFICATION, how much warning does a worker typically get before harm occurs?
    - "3" = No warning — harm is instant (e.g. caught in machinery, electric shock, explosion)
    - "2" = Limited warning — minimal reaction time (e.g. fast-moving objects, sudden spills)
    - "1" = Some warning — alarms or visible indicators present
    - "0" = Clear warning — sufficient time to avoid harm
 
 Return ONLY this JSON (no other text):
-{{"exposure":"...","controls":"...","occurred":"...","react":"...","rationale":{{"exposure":"1 sentence","controls":"1 sentence","occurred":"1 sentence","react":"1 sentence"}}}}"""
-
+{{"risk_title":"...","category":"...","risk_description":"...","severity":"...","exposure":"...","occurred":"...","react":"...","rationale":{{"severity":"1 sentence","exposure":"1 sentence","controls":"1 sentence","occurred":"1 sentence","react":"1 sentence"}}}}"""
     response = client.chat.completions.create(
         model="gpt-4.1-mini",
         max_tokens=1000,

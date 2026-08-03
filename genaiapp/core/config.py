@@ -35,7 +35,7 @@ class Settings:
     REDIS_TTL_SECONDS:int=86400 * 7  # 7 days TTL for chat history
     ENABLE_REDIS:bool=True
 
-    POSTGRES_URL:str=str(os.getenv("POSTGRES_URL", "postgresql+asyncpg://postgres:%40Sekaran9087@localhost:5432/agentic_framework"))
+    POSTGRES_URL:str=str(os.getenv("POSTGRES_URL", "postgresql+asyncpg://postgres:%24Tidelpark2026@localhost:5432/agentic_framework"))
     POSTGRES_POOL_SIZE:int=int(os.getenv("POSTGRES_POOL_SIZE", "5"))
     POSTGRES_MAX_OVERFLOW:int=int(os.getenv("POSTGRES_MAX_OVERFLOW", "10"))
     ENABLE_POSTGRES:bool=os.getenv("ENABLE_POSTGRES", "true").lower() == "true"

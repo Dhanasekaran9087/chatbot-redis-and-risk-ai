@@ -3,7 +3,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import jwt
 from jose.exceptions import JWTError, ExpiredSignatureError
 import requests
-from genaiapp.config import settings
+from genaiapp.core.config import settings
 from genaiapp.utils.logger import get_logger
 
 logger = get_logger(__name__)

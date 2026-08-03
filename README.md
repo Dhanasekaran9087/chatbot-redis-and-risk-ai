@@ -80,7 +80,7 @@ cp .env.example .env
 # Edit .env with your API keys (OpenAI, etc.)
 
 # Run your first agent
-python examples/agent_lifecycle_example.py
+ uvicorn genaiapp.main:app --reload
 ```
 
 ### Your First Agent

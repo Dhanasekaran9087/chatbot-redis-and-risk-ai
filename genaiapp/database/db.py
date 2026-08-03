@@ -5,7 +5,7 @@ File: genaiapp/database/db.py
 
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
-from genaiapp.config import settings
+from genaiapp.core.config import settings
 from genaiapp.database.models import Base
 
 # Create async engine
